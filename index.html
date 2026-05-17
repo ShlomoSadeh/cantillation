@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>לימוד טעמי המקרא - טעמים מפסיקים</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #f0f4f8;
+            margin: 0;
+            padding: 20px;
+            text-align: center;
+        }
+
+        h1 {
+            color: #2c3e50;
+        }
+
+        /* הריבוע הצבעוני של הטעם */
+        #taam-box {
+            background: linear-gradient(135deg, #6e8efb, #a777e3);
+            color: white;
+            width: 200px;
+            height: 200px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 8rem;
+            border-radius: 20px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+            position: relative;
+            /* הגדרה חשובה כדי שהניקוד ימוקם נכון על האות */
+            line-height: 1; 
+        }
+
+        /* קונטיינר הכפתורים */
+        #options {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            width: 100%;
+            max-width: 400px;
+        }
+
+        button {
+            background-color: white;
+            color: #333;
+            border: 2px solid #ddd;
+            border-radius: 10px;
+            padding: 15px 20px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        button:hover {
+            border-color: #6e8efb;
+            background-color: #f8faff;
+        }
+
+        button:disabled {
+            cursor: not-allowed;
+            opacity: 0.8;
+        }
+
+        /* חיווי ויזואלי */
+        #feedback {
+            font-size: 4rem;
+            height: 80px;
+            margin-top: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .correct { color: #2ecc71; }
+        .wrong { color: #e74c3c; }
+        
+        button.btn-correct { background-color: #2ecc71; color: white; border-color: #2ecc71; }
+        button.btn-wrong { background-color: #e74c3c; color: white; border-color: #e74c3c; }
+    </style>
+</head>
+<body>
+
+    <h1>זיהוי טעמים מפסיקים</h1>
+    <div id="taam-box">א</div>
+    <div id="options"></div>
+    <div id="feedback"></div>
+
+    <script>
+        // מבנה הנתונים: 18 הטעמים המפסיקים עם קודי יוניקוד
+        // הערה לגבי "סוף פסוק": מבחינה גרפית הניקוד תחת המילה הוא ה"סילוק" (\u05BD)
+        // הערה לגבי "מונח לגרמיה": מורכב ממונח (\u05A3) ופסיק אחרי המילה (\u05C0)
+        const taamim = [
+            // קיסרים
+            { name: "אתנחתא", char: "\u0591", group: "קיסר" },
+            { name: "סוף פסוק", char: "\u05BD", group: "קיסר" },
+            // מלכים
+            { name: "טיפחא", char: "\u0596", group: "מלך" },
+            { name: "זקף קטון", char: "\u0594", group: "מלך" },
+            { name: "זקף גדול", char: "\u0595", group: "מלך" },
+            { name: "סגול", char: "\u0592", group: "מלך" },
+            { name: "שלשלת", char: "\u0593", group: "מלך" },
+            // משנה למלך
+            { name: "תביר", char: "\u059B", group: "משנה למלך" },
+            { name: "פשטא", char: "\u0599", group: "משנה למלך" },
+            { name: "זרקא", char: "\u05AE", group: "משנה למלך" },
+            { name: "רביע", char: "\u0597", group: "משנה למלך" },
+            { name: "יתיב", char: "\u059A", group: "משנה למלך" },
+            // שלישים
+            { name: "אזלא", char: "\u05A8", group: "שליש" },
+            { name: "גרשיים", char: "\u059E", group: "שליש" },
+            { name: "מונח לגרמיה", char: "\u05A3\u05C0", group: "שליש" }, 
+            { name: "קרני פרה", char: "\u059F", group: "שליש" },
+            { name: "פזר", char: "\u05A1", group: "שליש" },
+            { name: "תלשא גדולה", char: "\u05A0", group: "שליש" }
+        ];
+
+        let currentTaam = null;
+
+        // פונקציה לייצור צלילים (ללא צורך בקבצי שמע חיצוניים)
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            if (type === 'correct') {
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(600, audioCtx.currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.1);
+                gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 0.2);
+            } else {
+                oscillator.type = 'sawtooth';
+                oscillator.frequency.setValueAtTime(300, audioCtx.currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(150, audioCtx.currentTime + 0.2);
+                gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 0.3);
+            }
+        }
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function loadNewQuestion() {
+            // ניקוי פידבק קודם
+            document.getElementById('feedback').innerHTML = '';
+            
+            // בחירת טעם נכון באקראי
+            currentTaam = taamim[Math.floor(Math.random() * taamim.length)];
+            
+            // הצגת הטעם על האות א'
+            // במקרה של מונח לגרמיה צריך להוסיף את הפסיק אחרי האות
+            if (currentTaam.name === "מונח לגרמיה") {
+                document.getElementById('taam-box').textContent = "א" + "\u05A3" + " \u05C0";
+            } else {
+                document.getElementById('taam-box').textContent = "א" + currentTaam.char;
+            }
+
+            // יצירת מערך תשובות (1 נכונה + 3 שגויות באקראי)
+            let options = [currentTaam];
+            let distractors = taamim.filter(t => t.name !== currentTaam.name);
+            distractors = shuffleArray(distractors).slice(0, 3);
+            options = options.concat(distractors);
+            options = shuffleArray(options);
+
+            // רינדור הכפתורים
+            const optionsDiv = document.getElementById('options');
+            optionsDiv.innerHTML = '';
+            
+            options.forEach(option => {
+                const btn = document.createElement('button');
+                btn.textContent = option.name;
+                btn.onclick = () => checkAnswer(btn, option.name);
+                optionsDiv.appendChild(btn);
+            });
+        }
+
+        function checkAnswer(clickedBtn, selectedName) {
+            const isCorrect = selectedName === currentTaam.name;
+            const buttons = document.querySelectorAll('#options button');
+            const feedbackDiv = document.getElementById('feedback');
+            
+            // נטרול לחיצות נוספות
+            buttons.forEach(btn => btn.disabled = true);
+
+            if (isCorrect) {
+                playSound('correct');
+                clickedBtn.classList.add('btn-correct');
+                feedbackDiv.innerHTML = '<span class="correct">✔ כל הכבוד!</span>';
+            } else {
+                playSound('wrong');
+                clickedBtn.classList.add('btn-wrong');
+                feedbackDiv.innerHTML = '<span class="wrong">✘ טעות</span>';
+                
+                // סימון התשובה הנכונה
+                buttons.forEach(btn => {
+                    if (btn.textContent === currentTaam.name) {
+                        btn.classList.add('btn-correct');
+                    }
+                });
+            }
+
+            // מעבר לשאלה הבאה אחרי שניה וחצי
+            setTimeout(loadNewQuestion, 1500);
+        }
+
+        // טעינת שאלה ראשונה כשהעמוד עולה
+        window.onload = loadNewQuestion;
+    </script>
+</body>
+</html>
